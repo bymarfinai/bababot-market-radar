@@ -19,6 +19,21 @@
   function node(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls;
     if (text !== undefined) n.textContent = text; return n; }
   function td(tr, text, cls) { const c = node("td", cls, text === null || text === undefined || text === "" ? "—" : String(text)); tr.appendChild(c); return c; }
+  function tdTag(tr, label, cls) { const c = node("td"); c.appendChild(node("span", "m7-tag " + cls, label)); tr.appendChild(c); return c; }
+  const BLOCK_TXT = {
+    STOP_TICK_SIZE_WOULD_EXCEED_PLANNED_GROSS_LOSS: "pembulatan stop (sudah diperbaiki 3 Des)",
+    SOURCE_OLDER_THAN_4S_BEFORE_BUY: "sinyal sudah > 4 dtk", ENTRY_MARK_PRICE_DIVERGENCE: "harga lari > 0,5% dari sinyal",
+  };
+  // Human-readable close reasons; the raw code stays in the ledger and in comparisons.
+  function reasonText(r) {
+    r = String(r || "");
+    if (!r) return "";
+    if (r.startsWith("EMERGENCY_NO_VERIFIED_STOP")) return "tutup darurat (stop belum terverifikasi)";
+    if (r === "MANUAL_CLOSE_NOW") return "tutup manual (TUTUP SEMUA)";
+    if (r === "LOCAL_TIME602_BACKSTOP") return "batas 602 dtk (cadangan VPS1)";
+    if (r.startsWith("TWIN:")) return r.slice(5) + " (kembaran VPS1)";
+    return r;
+  }
   function emptyRow(tb, cols, text) { tb.replaceChildren(); const tr = node("tr"), c = node("td", "empty", text); c.colSpan = cols; tr.appendChild(c); tb.appendChild(tr); }
   function toast(msg) { const t = el("m7Toast"); if (!t) return; t.textContent = msg; t.classList.add("show");
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 4000); }
@@ -154,10 +169,10 @@
     if (!S.positions.length) emptyRow(tb, 10, "Belum ada posisi M07. Muncul otomatis saat sinyal M07 masuk.");
     else { tb.replaceChildren(); S.positions.forEach((p) => {
       const tr = node("tr", "v2-row"); td(tr, wib(p.opened_at_ms), "mono"); td(tr, p.symbol);
-      const m = td(tr, ""); m.appendChild(node("span", "m7-tag " + (p.send_mode === "LIVE" ? "yellow" : "muted"), p.send_mode));
+      tdTag(tr, p.send_mode, p.send_mode === "LIVE" ? "yellow" : "muted");
       td(tr, p.state); td(tr, px(p.entry_avg), "mono"); td(tr, px(p.stop_trigger), "mono red"); td(tr, px(p.exit_avg), "mono");
       td(tr, p.leverage ? p.leverage + "x" : "—"); td(tr, p.realized_pnl == null ? "—" : usd(p.realized_pnl), +p.realized_pnl > 0 ? "green" : +p.realized_pnl < 0 ? "red" : "");
-      td(tr, p.close_reason);
+      td(tr, reasonText(p.close_reason));
       tr.onclick = () => global.BabaChart && global.BabaChart.openTrade(p.symbol, p.opened_at_ms, p.entry_avg, "M07-" + p.position_id);
       tb.appendChild(tr); }); }
 
@@ -239,20 +254,20 @@
     list.forEach((r) => {
       const p = r.paper, l = r.live, tr = node("tr", l ? "v2-row" : "");
       td(tr, wib(r.t), "mono"); td(tr, r.symbol);
-      const mc = td(tr, ""); mc.appendChild(node("span", "m7-tag " + (l ? (l.send_mode === "LIVE" ? "yellow" : "muted") : "muted"), l ? l.send_mode : "—"));
+      tdTag(tr, l ? l.send_mode : "—", l ? (l.send_mode === "LIVE" ? "yellow" : "muted") : "muted");
       const pe = p ? p.entry_price : null, le = l && l.entry_avg ? +l.entry_avg : null;
       const px2 = p && p.status === "CLOSED" ? p.exit_price : null, lx = l && l.exit_avg ? +l.exit_avg : null;
       td(tr, px(pe), "mono"); td(tr, px(le), "mono");
       const eb = bps(pe, le); td(tr, fmtBps(eb), eb === null ? "" : eb > 5 ? "red" : eb < -5 ? "green" : "");
       td(tr, px(px2), "mono"); td(tr, px(lx), "mono");
       const xb = bps(px2, lx); td(tr, fmtBps(xb), xb === null ? "" : xb < -5 ? "red" : xb > 5 ? "green" : "");
-      td(tr, (p ? p.reason || (p.status === "OPEN" ? "OPEN" : "—") : "—") + " → " + (l ? l.close_reason || (isActivePos(l) ? "OPEN" : "—") : "—"));
+      td(tr, (p ? p.reason || (p.status === "OPEN" ? "OPEN" : "—") : "—") + " → " + (l ? reasonText(l.close_reason) || (isActivePos(l) ? "OPEN" : "—") : "—"));
       const gp = mv(pe, px2), gl = mv(le, lx);
       td(tr, fmtPct(gp), gp === null ? "" : gp >= 0 ? "green" : "red"); td(tr, fmtPct(gl), gl === null ? "" : gl >= 0 ? "green" : "red");
       td(tr, l && l.realized_pnl != null ? usd(l.realized_pnl) : "—", l && +l.realized_pnl > 0 ? "green" : l && +l.realized_pnl < 0 ? "red" : "");
       let note = "", nc = "";
       if (r.pre) { note = "sebelum executor aktif"; nc = "muted"; }
-      else if (!l && r.sig) { note = "tidak dieksekusi: " + (r.sig.outcome || "") + (r.sig.reason ? " (" + r.sig.reason + ")" : ""); nc = "yellow"; }
+      else if (!l && r.sig) { note = "tidak dieksekusi: " + (BLOCK_TXT[r.sig.reason] || r.sig.reason || r.sig.outcome || ""); nc = "yellow"; }
       else if (!l && !r.sig) { note = "sinyal tidak sampai ke VPS1"; nc = "red"; }
       else if (l && !p) { note = "tidak ada di paper VPS2"; nc = "red"; }
       else if (l && isActivePos(l)) { note = p && p.status === "CLOSED" ? "paper sudah close · exec masih menutup" : "berjalan"; nc = "yellow"; }
@@ -288,6 +303,7 @@
     if (Date.now() - S.researchAt > 30000) jobs.push(["/research", (d) => { S.research = d.research; S.researchAt = Date.now(); }]);
     await Promise.all(jobs.map(([p, f]) => get(p).then(f).catch(() => {})));
     renderTables(); renderCompare(); renderJournal();
+    if (global.StrongVPS2 && global.StrongVPS2.render) global.StrongVPS2.render();  // paper table shows LIVE outcome
     if (S.active && global.BabaChart) global.BabaChart.redraw();
   }
 
@@ -369,5 +385,6 @@
     loadStatus(); loadTables();
   }
   function onTab(name) { if (name === "m07compare") renderCompare(); if (name === "m07journal") renderJournal(); }
-  global.M07Live = { init, activate, renderTop, chartMarkers, onTab };
+  function snapshot() { return { positions: S.positions, signals: S.signals, status: S.status }; }
+  global.M07Live = { init, activate, renderTop, chartMarkers, onTab, snapshot, reasonText };
 })(window);

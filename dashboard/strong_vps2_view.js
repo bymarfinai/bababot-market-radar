@@ -20,6 +20,34 @@
   function node(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls;
     if (text !== undefined) n.textContent = text; return n; }
   function td(tr, text, cls) { const c = node("td", cls, txt(text)); tr.appendChild(c); return c; }
+  function tdTag(tr, label, cls) { const c = node("td"); c.appendChild(node("span", "m7-tag " + cls, label)); tr.appendChild(c); return c; }
+  const BLOCK_TXT = {
+    STOP_TICK_SIZE_WOULD_EXCEED_PLANNED_GROSS_LOSS: "pembulatan stop (sudah diperbaiki 3 Des)",
+    SOURCE_OLDER_THAN_4S_BEFORE_BUY: "sinyal sudah > 4 dtk",
+    ENTRY_MARK_PRICE_DIVERGENCE: "harga lari > 0,5% dari sinyal",
+    M07_DAILY_LOSS_LIMIT: "batas rugi harian M07",
+  };
+  // What the M07 executor (VPS1) did with this paper trade's signal. Only for M07 (the one LIVE follows).
+  function liveOutcome(r) {
+    const snap = global.M07Live && global.M07Live.snapshot ? global.M07Live.snapshot() : null;
+    if (!snap || !snap.status) return { text: "memuat…", cls: "muted" };
+    const p = (snap.positions || []).find((x) => x.source_key === r.source_id);
+    const g = (snap.signals || []).find((x) => x.source_key === r.source_id);
+    const rt = global.M07Live.reasonText || ((x) => x);
+    if (p) {
+      const pnl = p.realized_pnl === null || p.realized_pnl === undefined ? null : +p.realized_pnl;
+      const extra = p.close_reason && p.close_reason !== r.reason ? " · " + rt(p.close_reason) : "";
+      if (!p.closed_at_ms) return { text: p.send_mode + " · terbuka", cls: "yellow" };
+      return { text: p.send_mode + " " + usd(pnl) + extra, cls: p.send_mode === "LIVE" ? (pnl >= 0 ? "green" : "red") : "muted" };
+    }
+    if (g) {
+      const why = BLOCK_TXT[g.reason] || g.reason || g.outcome;
+      return { text: "DIBLOKIR: " + why, cls: "yellow" };
+    }
+    const epoch = snap.status.epoch_ms;
+    if (epoch && r.opened_ms < epoch) return { text: "sebelum executor aktif", cls: "muted" };
+    return { text: "tidak sampai ke VPS1", cls: "red" };
+  }
 
   function strat() { return s.data && s.data.strategies ? s.data.strategies[s.pick] : null; }
   function stats(st) {
@@ -95,24 +123,26 @@
   function renderTrades(root, st) {
     root.appendChild(node("div", "pane-meta", "Klik baris untuk membuka chart di waktu trade itu (▲ entry · ■ exit). Data paper resmi VPS2, bukan order asli."));
     const wrap = node("div", "table-wrap"), t = node("table"), th = node("thead"), hr = node("tr");
-    ["Entry (WIB)", "Simbol", "Status", "Harga entry", "Exit (WIB)", "Harga exit", "Gerak", "Lama", "Alasan close", "PnL"]
-      .forEach((h) => hr.appendChild(node("th", "", h)));
+    const heads = ["Entry (WIB)", "Simbol", "Status", "Harga entry", "Exit (WIB)", "Harga exit", "Gerak", "Lama", "Alasan close", "PnL"];
+    if (s.pick === "M07") heads.push("Eksekusi LIVE (VPS1)");
+    heads.forEach((h) => hr.appendChild(node("th", "", h)));
     th.appendChild(hr); t.appendChild(th);
     const tb = node("tbody");
     const rows = st.rows.slice().sort((a, b) => b.opened_ms - a.opened_ms);
     if (!rows.length) { const tr = node("tr"), c = node("td", "empty");
-      c.colSpan = 10; c.appendChild(node("strong", "", "Belum ada trade " + s.pick));
+      c.colSpan = heads.length; c.appendChild(node("strong", "", "Belum ada trade " + s.pick));
       c.appendChild(node("span", "", "Trade baru muncul otomatis begitu paper VPS2 membuka posisi.")); tr.appendChild(c); tb.appendChild(tr); }
     rows.forEach((r) => {
       const tr = node("tr", "v2-row"); tr.tabIndex = 0;
       td(tr, wib(r.opened_ms), "mono"); td(tr, r.symbol);
-      const sc = td(tr, ""); sc.appendChild(node("span", "m7-tag " + (r.status === "OPEN" ? "yellow" : "muted"), r.status));
+      tdTag(tr, r.status, r.status === "OPEN" ? "yellow" : "muted");
       td(tr, px(r.entry_price), "mono"); td(tr, wib(r.close_ms), "mono"); td(tr, px(r.exit_price), "mono");
       const mv = r.entry_price && r.exit_price ? r.exit_price / r.entry_price - 1 : null;
       td(tr, pct(r.entry_price, r.exit_price), mv === null ? "" : mv >= 0 ? "green" : "red");
       td(tr, r.status === "OPEN" ? dur(r.opened_ms, Date.now()) : dur(r.opened_ms, r.close_ms));
       td(tr, r.reason);
       td(tr, r.status === "CLOSED" ? usd(r.pnl) : "—", +r.pnl > 0 ? "green" : +r.pnl < 0 ? "red" : "");
+      if (s.pick === "M07") { const lo = liveOutcome(r); td(tr, lo.text, lo.cls); }
       const open = () => global.BabaChart && global.BabaChart.openTrade(r.symbol, r.opened_ms, r.entry_price, "VPS2-" + r.source_id);
       tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); };
       tb.appendChild(tr);
