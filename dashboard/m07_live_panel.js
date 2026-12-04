@@ -1,4 +1,4 @@
-/* LIVE · M07 (SL-M04-R30D2) panel for the BabaBot terminal. Browser -> VPS1 m07-api.
+/* LIVE panel (VPS1 "m07" executor; entry profile M09 = M07 + E2, M07 = fallback) for the BabaBot terminal. Browser -> VPS1 m07-api.
    No keys, no admin token. PIN only for ON / LIVE. OFF, close-all, unlock and SHADOW are free. */
 (function (global) {
   "use strict";
@@ -24,6 +24,21 @@
     STOP_TICK_SIZE_WOULD_EXCEED_PLANNED_GROSS_LOSS: "pembulatan stop (sudah diperbaiki 3 Des)",
     SOURCE_OLDER_THAN_4S_BEFORE_BUY: "sinyal sudah > 4 dtk", ENTRY_MARK_PRICE_DIVERGENCE: "harga lari > 0,5% dari sinyal",
   };
+  // Entry profile the executor runs (from /status). M09 = M07 entry + E2 filter; M07 = fallback.
+  const PROFILE_NOTE = { M09: "M09 (M07 + filter E2)", M07: "M07 (cadangan, tanpa E2)" };
+  function profile() { return (S.status && S.status.entry_profile) || "M07"; }
+  function profileLabel() { return PROFILE_NOTE[profile()] || profile(); }
+  // Paper trades counted for LIVE comparison: M07 paper before M09 took over, M09 paper after.
+  function cutoverMs() {
+    const m9 = ((S.research || {}).strategies || {}).M09;
+    return profile() === "M09" && m9 && m9.activation_epoch_ms ? m9.activation_epoch_ms : null;
+  }
+  function blockText(g) {
+    if (!g) return "";
+    if (g.outcome === "SKIPPED_E2") return "di-skip filter E2 (sesuai M09)";
+    if (g.outcome === "SKIPPED_E2_DATA") return "data filter E2 tidak lengkap → tidak entry (aman)";
+    return BLOCK_TXT[g.reason] || g.reason || g.outcome || "";
+  }
   // Human-readable close reasons; the raw code stays in the ledger and in comparisons.
   function reasonText(r) {
     r = String(r || "");
@@ -125,7 +140,10 @@
     setText("m7State", txt, "m7-big " + cls);
     setText("m07StrategyStatus", txt);
     setText("m07Meta", txt);
-    setText("m7StateSub", (c.send_mode === "SHADOW" ? "SHADOW = cuma mencatat, tidak kirim order ke Binance." : "LIVE = order asli ke Binance (uang asli).") +
+    setText("m7Profile", profileLabel());
+    setText("m07LiveLabel", "LIVE · " + profile());
+    setText("m7StateSub", "Strategi entry: " + profileLabel() + ". " +
+      (c.send_mode === "SHADOW" ? "SHADOW = cuma mencatat, tidak kirim order ke Binance." : "LIVE = order asli ke Binance (uang asli).") +
       " Diubah " + wib(c.updated_at_ms) + " WIB oleh " + (c.updated_by || "—") + " (" + (c.reason || "—") + ")");
     el("m7On").disabled = c.mode === "RUN" || c.mode === "LOCKED";
     el("m7Off").disabled = c.mode === "PAUSE" || c.mode === "LOCKED";
@@ -142,7 +160,7 @@
     const kv = [
       ["Saldo wallet", a ? usd(a.usdt_total_wallet_balance) : "—", ""],
       ["Tersedia / unrealized", a ? usd(a.usdt_available_balance) + " / " + usd(a.usdt_total_unrealized_profit) : "—", ""],
-      ["PnL M07 hari ini (WIB)", usd(today), +today > 0 ? "green" : +today < 0 ? "red" : ""],
+      ["PnL LIVE hari ini (WIB)", usd(today), +today > 0 ? "green" : +today < 0 ? "red" : ""],
       ["Akun Binance", flat === null ? "—" : flat ? "FLAT" : "ADA POSISI / ORDER", flat === false ? "red" : ""],
       ["Executor", ex.alive ? "HIDUP" : "MATI", ex.alive ? "green" : "red"],
       ["Relay VPS2 → VPS1", (ex.source_fresh ? "tersambung" : "TERPUTUS") + " · " + age(ex.source_heartbeat_age_ms), ex.source_fresh ? "green" : "red"],
@@ -166,7 +184,7 @@
     let tb = el("m7PosRows");
     const act = S.positions.filter(isActivePos).length;
     setText("m7PosMeta", act + " aktif · " + S.positions.length + " total");
-    if (!S.positions.length) emptyRow(tb, 10, "Belum ada posisi M07. Muncul otomatis saat sinyal M07 masuk.");
+    if (!S.positions.length) emptyRow(tb, 10, "Belum ada posisi. Muncul otomatis saat sinyal masuk.");
     else { tb.replaceChildren(); S.positions.forEach((p) => {
       const tr = node("tr", "v2-row"); td(tr, wib(p.opened_at_ms), "mono"); td(tr, p.symbol);
       tdTag(tr, p.send_mode, p.send_mode === "LIVE" ? "yellow" : "muted");
@@ -177,9 +195,10 @@
       tb.appendChild(tr); }); }
 
     tb = el("m7SigRows");
-    if (!S.signals.length) emptyRow(tb, 7, "Belum ada sinyal M07 sejak SHADOW dimulai. Menunggu sinyal dari VPS2…");
+    if (!S.signals.length) emptyRow(tb, 7, "Belum ada sinyal sejak SHADOW dimulai. Menunggu sinyal dari VPS2…");
     else { tb.replaceChildren(); S.signals.forEach((s) => { const tr = node("tr");
-      td(tr, wib(s.picked_at_ms), "mono"); td(tr, s.symbol); td(tr, s.send_mode); td(tr, s.outcome); td(tr, s.reason);
+      td(tr, wib(s.picked_at_ms), "mono"); td(tr, s.symbol); td(tr, s.send_mode); td(tr, s.outcome, /^SKIPPED_E2/.test(s.outcome || "") ? "muted" : "");
+      td(tr, /^SKIPPED_E2/.test(s.outcome || "") ? blockText(s) : s.reason);
       td(tr, age(s.received_at_ms && s.opened_at_ms ? s.received_at_ms - s.opened_at_ms : null));
       td(tr, s.within_4s === undefined || s.within_4s === null ? "—" : s.within_4s ? "≤4 dtk" : "> 4 dtk", s.within_4s === false ? "red" : "");
       tb.appendChild(tr); }); }
@@ -206,7 +225,10 @@
   function renderCompare() {
     const root = el("m7CompareRoot"); if (!root) return;
     const epoch = (S.status || {}).epoch_ms || null;
-    const paper = ((((S.research || {}).strategies || {}).M07 || {}).positions) || [];
+    const strategies = (S.research || {}).strategies || {}, cut = cutoverMs();
+    const tag = (name) => (p) => Object.assign({ paper_name: name }, p);
+    const paper = ((strategies.M07 || {}).positions || []).filter((p) => !cut || p.opened_ms < cut).map(tag("M07"))
+      .concat(cut ? ((strategies.M09 || {}).positions || []).filter((p) => p.opened_ms >= cut).map(tag("M09")) : []);
     const rows = {};
     const row = (k) => rows[k] || (rows[k] = { key: k });
     paper.forEach((p) => { const r = row(p.source_id); r.paper = p; r.symbol = p.symbol; r.t = p.opened_ms; });
@@ -222,7 +244,8 @@
     const left = node("div", "v2-picker");
     const tg = node("button", "btn" + (S.showPre ? " active" : ""), (S.showPre ? "Sembunyikan" : "Tampilkan") + " trade paper sebelum executor aktif (" + preN + ")");
     tg.onclick = () => { S.showPre = !S.showPre; renderCompare(); }; left.appendChild(tg); bar.appendChild(left);
-    bar.appendChild(node("div", "v2-src", "Dipasangkan per ID sinyal yang sama (paper M07 VPS2 ↔ executor VPS1). Executor aktif sejak " + (epoch ? wib(epoch) + " WIB" : "—") +
+    bar.appendChild(node("div", "v2-src", "Dipasangkan per ID sinyal yang sama (paper VPS2 ↔ executor VPS1). Paper pembanding: " +
+      (cut ? "M07 sampai " + wib(cut) + " WIB, M09 sesudahnya" : "M07") + ". Executor aktif sejak " + (epoch ? wib(epoch) + " WIB" : "—") +
       ". Selisih entry positif = beli lebih mahal; selisih exit positif = jual lebih tinggi."));
     root.appendChild(bar);
 
@@ -242,19 +265,20 @@
     card("PnL LIVE (asli)", usd(post.filter((r) => r.live && r.live.send_mode === "LIVE" && r.live.realized_pnl != null).reduce((a, r) => a + +r.live.realized_pnl, 0)), "", "net fee · SHADOW tidak dihitung");
     root.appendChild(ov);
 
-    const heads = ["Sinyal (WIB)", "Simbol", "Mode", "Entry paper", "Entry exec", "Selisih entry", "Exit paper", "Exit exec", "Selisih exit",
+    const heads = ["Sinyal (WIB)", "Simbol", "Mode", "Paper", "Entry paper", "Entry exec", "Selisih entry", "Exit paper", "Exit exec", "Selisih exit",
       "Alasan paper → exec", "Gerak paper", "Gerak exec", "PnL exec", "Catatan"];
     const wrap = node("div", "table-wrap"), t = node("table"), th = node("thead"), hr = node("tr");
     heads.forEach((h) => hr.appendChild(node("th", "", h))); th.appendChild(hr); t.appendChild(th);
     const tb = node("tbody");
     if (!list.length) { const tr = node("tr"), c = node("td", "empty");
       c.colSpan = heads.length; c.appendChild(node("strong", "", "Menunggu siklus SHADOW pertama"));
-      c.appendChild(node("span", "", "Baris muncul otomatis begitu sinyal M07 masuk. Klik tombol di atas untuk melihat trade paper sebelum executor aktif."));
+      c.appendChild(node("span", "", "Baris muncul otomatis begitu sinyal masuk. Klik tombol di atas untuk melihat trade paper sebelum executor aktif."));
       tr.appendChild(c); tb.appendChild(tr); }
     list.forEach((r) => {
       const p = r.paper, l = r.live, tr = node("tr", l ? "v2-row" : "");
       td(tr, wib(r.t), "mono"); td(tr, r.symbol);
       tdTag(tr, l ? l.send_mode : "—", l ? (l.send_mode === "LIVE" ? "yellow" : "muted") : "muted");
+      td(tr, p ? p.paper_name : cut && r.t >= cut ? "M09" : cut ? "M07" : "M07", "muted");
       const pe = p ? p.entry_price : null, le = l && l.entry_avg ? +l.entry_avg : null;
       const px2 = p && p.status === "CLOSED" ? p.exit_price : null, lx = l && l.exit_avg ? +l.exit_avg : null;
       td(tr, px(pe), "mono"); td(tr, px(le), "mono");
@@ -267,7 +291,9 @@
       td(tr, l && l.realized_pnl != null ? usd(l.realized_pnl) : "—", l && +l.realized_pnl > 0 ? "green" : l && +l.realized_pnl < 0 ? "red" : "");
       let note = "", nc = "";
       if (r.pre) { note = "sebelum executor aktif"; nc = "muted"; }
-      else if (!l && r.sig) { note = "tidak dieksekusi: " + (BLOCK_TXT[r.sig.reason] || r.sig.reason || r.sig.outcome || ""); nc = "yellow"; }
+      else if (!l && r.sig && r.sig.outcome === "SKIPPED_E2") {
+        note = p ? "VPS1 skip E2 tapi paper M09 entry" : "di-skip E2 · sama dengan paper M09"; nc = p ? "red" : "green"; }
+      else if (!l && r.sig) { note = "tidak dieksekusi: " + blockText(r.sig); nc = "yellow"; }
       else if (!l && !r.sig) { note = "sinyal tidak sampai ke VPS1"; nc = "red"; }
       else if (l && !p) { note = "tidak ada di paper VPS2"; nc = "red"; }
       else if (l && isActivePos(l)) { note = p && p.status === "CLOSED" ? "paper sudah close · exec masih menutup" : "berjalan"; nc = "yellow"; }
@@ -311,9 +337,9 @@
   function renderTop() {
     const st = S.status || {}, c = st.control || {}, a = st.account || {};
     const act = S.positions.filter(isActivePos);
-    setText("stOpenLabel", "M07 posisi aktif / mode"); setText("stOpen", act.length);
+    setText("stOpenLabel", "LIVE " + profile() + " posisi aktif / mode"); setText("stOpen", act.length);
     setText("stWr", c.mode ? (c.mode === "RUN" ? "ON " : c.mode + " ") + (c.send_mode || "") : "—");
-    setText("stLongPerfLabel", "M07 PnL hari ini (WIB)");
+    setText("stLongPerfLabel", "LIVE PnL hari ini (WIB)");
     const t = st.m07_realized_today_usdt;
     setText("stLongPerf", usd(t), "value " + (+t > 0 ? "green" : +t < 0 ? "red" : ""));
     setText("stShortPerfLabel", "Akun Binance"); setText("stShortPerf",
@@ -346,14 +372,14 @@
   function init() {
     el("m7On").onclick = () => {
       const pinOn = ((S.status || {}).pin || {}).slots && S.status.pin.slots.length > 0;
-      ask({ title: "Nyalakan M07 (ON)", okText: "ON", okClass: "primary",
+      ask({ title: "Nyalakan LIVE " + profile() + " (ON)", okText: "ON", okClass: "primary",
         text: "Mode kirim tetap " + (((S.status || {}).control || {}).send_mode || "—") + "." + (pinOn ? " Masukkan PIN." : " PIN belum dipasang, ON hanya boleh di SHADOW."),
         fields: pinOn ? [{ name: "pin", label: "PIN", pin: true }] : [],
-        submit: async (v) => { await post("on", pinOn ? { pin: v.pin } : {}); return "M07 ON."; } });
+        submit: async (v) => { await post("on", pinOn ? { pin: v.pin } : {}); return profile() + " ON."; } });
     };
-    el("m7Off").onclick = () => ask({ title: "Matikan M07 (OFF)", okText: "OFF", okClass: "secondary",
+    el("m7Off").onclick = () => ask({ title: "Matikan LIVE " + profile() + " (OFF)", okText: "OFF", okClass: "secondary",
       text: "Tidak ada entry baru. Posisi yang sedang terbuka tetap dijaga sampai exit normal / stop loss.",
-      submit: async () => { await post("off"); return "M07 OFF."; } });
+      submit: async () => { await post("off"); return profile() + " OFF."; } });
     el("m7Close").onclick = () => ask({ title: "Tutup semua posisi M07 sekarang?", okText: "TUTUP SEMUA", okClass: "m7-danger",
       text: "M07 jadi OFF dan semua posisi M07 ditutup MARKET sekarang (dicoba ulang sampai flat). Tidak butuh PIN.",
       submit: async () => { await post("close-now"); return "Perintah tutup semua terkirim."; } });
@@ -364,7 +390,7 @@
       text: "Order asli berhenti. Sinyal berikutnya hanya dicatat. Tidak butuh PIN.",
       submit: async () => { await post("shadow"); return "Mode SHADOW."; } });
     el("m7Live").onclick = () => ask({ title: "Aktifkan LIVE (uang asli)", okText: "AKTIFKAN LIVE", okClass: "m7-danger",
-      text: "Sinyal M07 berikutnya akan BUY sungguhan di Binance. Ketik persis: " + CONFIRM_LIVE,
+      text: "Sinyal " + profile() + " berikutnya akan BUY sungguhan di Binance. Ketik persis: " + CONFIRM_LIVE,
       fields: [{ name: "pin", label: "PIN", pin: true }, { name: "confirm", label: "Kalimat konfirmasi", placeholder: CONFIRM_LIVE }],
       submit: async (v) => { await post("live", { pin: v.pin, confirm: v.confirm }); return "LIVE aktif."; } });
     el("m7PinSetup").onclick = () => ask({ title: "Pasang / reset PIN", okText: "SIMPAN PIN", okClass: "primary",
@@ -386,5 +412,5 @@
   }
   function onTab(name) { if (name === "m07compare") renderCompare(); if (name === "m07journal") renderJournal(); }
   function snapshot() { return { positions: S.positions, signals: S.signals, status: S.status }; }
-  global.M07Live = { init, activate, renderTop, chartMarkers, onTab, snapshot, reasonText };
+  global.M07Live = { init, activate, renderTop, chartMarkers, onTab, snapshot, reasonText, blockText, profile, profileLabel };
 })(window);

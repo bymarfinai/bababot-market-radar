@@ -152,8 +152,8 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
 <div class="strategy-shell">
   <div class="strategy-title"><span>Strategy Workspace</span><strong id="activeStrategyTitle">STRONG LONG · VPS2 PAPER</strong></div>
   <div class="strategy-selector">
-    <button class="strategy-btn active" data-strategy="VPS2"><strong>STRONG LONG · PAPER</strong><span id="vps2StrategyStatus">VPS2 · M06–M08</span></button>
-    <button class="strategy-btn" data-strategy="M07"><strong>LIVE · M07</strong><span id="m07StrategyStatus">—</span></button>
+    <button class="strategy-btn active" data-strategy="VPS2"><strong>STRONG LONG · PAPER</strong><span id="vps2StrategyStatus">VPS2 · M06–M09</span></button>
+    <button class="strategy-btn" data-strategy="M07"><strong id="m07LiveLabel">LIVE · M09</strong><span id="m07StrategyStatus">—</span></button>
     <div style="display:none" aria-hidden="true"><!-- legacy strategies (not running) kept for code compatibility -->
     <button class="strategy-btn" data-strategy="FLOW_GUARD"><strong>FLOW GUARD</strong><span id="flowGuardStrategyStatus">RUNNING</span></button>
     <button class="strategy-btn" data-strategy="DLS"><strong>DLS</strong><span id="dlsStrategyStatus">PAUSED · SHADOW</span></button>
@@ -162,7 +162,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
     </div>
   </div>
   <div id="srcHealth" class="src-pill unknown" role="status" aria-live="polite" title="Memeriksa sumber sinyal VPS2…"><span class="src-dot" aria-hidden="true"></span><span class="src-label">SUMBER …</span></div>
-  <div class="strategy-context"><strong id="strategyContextTitle">Riset paper resmi M06 / M07 / M08</strong><span id="strategyContextNote">Read-only snapshot VPS2 · tiap 60 dtk</span></div>
+  <div class="strategy-context"><strong id="strategyContextTitle">Riset paper resmi M06 / M07 / M08 / M09</strong><span id="strategyContextNote">Read-only snapshot VPS2 · tiap 60 dtk</span></div>
 </div>
 
 <section id="overview" class="strategy-surface">
@@ -237,7 +237,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
 
 <section id="terminal" class="bottom-terminal strategy-surface">
   <div class="terminal-tabs strategy-terminal-tabs active" data-strategy-tabs="VPS2">
-    <button class="terminal-tab" data-tab="vps2trades">Trades M06–M08 <span id="vps2Meta">—</span></button>
+    <button class="terminal-tab" data-tab="vps2trades">Trades M06–M09 <span id="vps2Meta">—</span></button>
     <button class="terminal-tab" data-tab="vps2journal">Jurnal</button>
     <button class="terminal-tab" data-tab="vps2stats">Statistik &amp; alasan close</button>
   </div>
@@ -292,7 +292,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
   <div class="terminal-pane" data-pane="m07control">
     <div class="m7-grid">
       <div class="m7-card">
-        <div class="m7-label">Status M07 · SL-M04-R30D2 · STRONG LONG</div>
+        <div class="m7-label">Status LIVE · <span id="m7Profile">M09 (M07 + filter E2)</span> · STRONG LONG</div>
         <strong id="m7State" class="m7-big">—</strong>
         <div id="m7StateSub" class="m7-sub">—</div>
         <div class="m7-actions">
@@ -312,7 +312,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
         <div id="m7PinInfo" class="m7-sub">—</div>
         <div class="m7-actions"><button class="btn secondary" id="m7PinSetup">Pasang / reset PIN (kode)</button><button class="btn secondary" id="m7PinChange">Ganti PIN</button></div>
         <div class="m7-hint">Lihat status, OFF, TUTUP SEMUA, UNLOCK dan KE SHADOW tidak butuh PIN. PIN hanya untuk ON dan LIVE.</div>
-        <ul class="m7-safety"><li>Stop loss -1,8% dari harga beli (dipasang setelah BUY)</li><li>Batas rugi M07 $1/hari · drawdown akun $5/hari</li><li>$49,5 notional · isolated · 10–25x · maks 1 posisi</li><li>Exit ikut CLOSE paper VPS2 · cadangan kembaran VPS1 · batas 602 dtk</li></ul>
+        <ul class="m7-safety"><li>Stop loss -1,8% dari harga beli (dipasang setelah BUY)</li><li>Batas rugi strategi $1/hari · drawdown akun $5/hari</li><li>$49,5 notional · isolated · 10–25x · maks 1 posisi</li><li>Exit ikut CLOSE paper VPS2 · cadangan kembaran VPS1 · batas 602 dtk</li></ul>
       </div>
     </div>
   </div>
@@ -321,7 +321,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
     <div class="table-wrap"><table><thead><tr><th>Buka (WIB)</th><th>Simbol</th><th>Mode</th><th>State</th><th>Entry</th><th>Stop loss</th><th>Exit</th><th>Leverage</th><th>PnL</th><th>Alasan close</th></tr></thead><tbody id="m7PosRows"><tr><td colspan="10" class="empty">Memuat…</td></tr></tbody></table></div>
   </div>
   <div class="terminal-pane" data-pane="m07signals">
-    <div class="pane-meta">Sinyal M07 dari VPS2 (Original A → E1). Hanya sinyal ≤4 dtk yang boleh dieksekusi.</div>
+    <div class="pane-meta">Sinyal dari VPS2 (Original A → E1, lalu filter E2 bila profil M09). Hanya sinyal ≤4 dtk yang boleh dieksekusi.</div>
     <div class="table-wrap"><table><thead><tr><th>Waktu (WIB)</th><th>Simbol</th><th>Mode</th><th>Hasil</th><th>Alasan</th><th>Umur sinyal</th><th>Batas 4 dtk</th></tr></thead><tbody id="m7SigRows"><tr><td colspan="7" class="empty">Memuat…</td></tr></tbody></table></div>
   </div>
   <div class="terminal-pane" data-pane="m07orders">
@@ -329,7 +329,7 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
     <div class="table-wrap"><table><thead><tr><th>Waktu (WIB)</th><th>Aksi</th><th>State</th><th>Source</th></tr></thead><tbody id="m7OrdRows"><tr><td colspan="4" class="empty">Memuat…</td></tr></tbody></table></div>
   </div>
   <div class="terminal-pane" data-pane="m07events">
-    <div class="pane-meta">Log kejadian executor M07 (kontrol, PIN, order, close).</div>
+    <div class="pane-meta">Log kejadian executor LIVE (kontrol, PIN, order, close).</div>
     <div class="table-wrap"><table><thead><tr><th>Waktu (WIB)</th><th>Jenis</th><th>Detail</th></tr></thead><tbody id="m7EvRows"><tr><td colspan="3" class="empty">Memuat…</td></tr></tbody></table></div>
   </div>
   <div class="terminal-pane" data-pane="strongpaper" id="strongPaperPane">
@@ -696,8 +696,8 @@ footer{height:30px;padding:0 12px;display:flex;align-items:center;justify-conten
 <div id="m7Toast" role="status"></div>
 <script src="source_health.js?v=1"></script>
 <script src="baba_journal.js?v=2"></script>
-<script src="strong_vps2_view.js?v=5"></script>
-<script src="m07_live_panel.js?v=5"></script>
+<script src="strong_vps2_view.js?v=6"></script>
+<script src="m07_live_panel.js?v=6"></script>
 <script>
 (function(){
 'use strict';
@@ -1060,10 +1060,10 @@ function renderStrategyContext(){
   if(window.StrongStage5)window.StrongStage5.context();
   if(state.activeStrategy==='W1D'&&window.W1DTab)window.W1DTab.renderTop();
   if(state.activeStrategy==='VPS2'||state.activeStrategy==='M07'){var isV2=state.activeStrategy==='VPS2';
-    if(el('activeStrategyTitle'))el('activeStrategyTitle').textContent=isV2?'STRONG LONG · VPS2 PAPER':'LIVE · M07 (SL-M04-R30D2)';
-    if(el('strategyContextTitle'))el('strategyContextTitle').textContent=isV2?'Riset paper resmi M06 / M07 / M08':'Akun Binance USDⓈ-M · executor VPS1';
+    if(el('activeStrategyTitle'))el('activeStrategyTitle').textContent=isV2?'STRONG LONG · VPS2 PAPER':'LIVE · '+(window.M07Live&&window.M07Live.profileLabel?window.M07Live.profileLabel():'M09');
+    if(el('strategyContextTitle'))el('strategyContextTitle').textContent=isV2?'Riset paper resmi M06 / M07 / M08 / M09':'Akun Binance USDⓈ-M · executor VPS1';
     if(el('strategyContextNote'))el('strategyContextNote').textContent=isV2?'Read-only snapshot VPS2 · tiap 60 dtk · tanpa order':'SHADOW = hanya catat · LIVE = uang asli · PIN untuk ON/LIVE';
-    if(el('strategySignalContext'))el('strategySignalContext').textContent='Konteks radar market VPS1 · bukan sinyal '+(isV2?'M06–M08':'M07');}
+    if(el('strategySignalContext'))el('strategySignalContext').textContent='Konteks radar market VPS1 · bukan sinyal '+(isV2?'M06–M09':(window.M07Live&&window.M07Live.profile?window.M07Live.profile():'M09'));}
 }
 async function loadDLSContext(requestSeq){
   var seq=requestSeq||++state.strategyRequestSeq;

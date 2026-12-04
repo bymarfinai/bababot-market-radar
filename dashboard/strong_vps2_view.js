@@ -1,11 +1,14 @@
-/* STRONG LONG · VPS2 official PAPER M06–M08. Read-only view of the VPS2 snapshot
+/* STRONG LONG · VPS2 official PAPER M06–M08 + M09 (own ledger). Read-only view of the VPS2 snapshot
    relayed to VPS1 (GET /m07/research, refreshed by VPS2 every 60 s). No orders, no tokens. */
 (function (global) {
   "use strict";
   const API = "https://core-prod.43-153-193-103.sslip.io/m07";
-  const NAMES = ["M06", "M07", "M08"];
-  const PARENT_NOTE = { M06: "M03 + R30/D2", M07: "M04 E1 + R30/D2 · diikuti LIVE", M08: "M05 + R30/D2" };
-  const s = { active: false, data: null, fresh: false, age: null, err: null, pick: "M07", timer: null, seq: 0 };
+  const NAMES = ["M06", "M07", "M08", "M09"];
+  const PARENT_NOTE = { M06: "M03 + R30/D2", M07: "M04 E1 + R30/D2", M08: "M05 + R30/D2", M09: "M07 + filter entry E2" };
+  const s = { active: false, data: null, fresh: false, age: null, err: null, pick: "M09", timer: null, seq: 0 };
+  // Which paper the VPS1 executor follows now (status.entry_profile); M07 is the fallback profile.
+  const liveProfile = () => (global.M07Live && global.M07Live.profile ? global.M07Live.profile() : "M09");
+  const note = (n) => PARENT_NOTE[n] + (n === liveProfile() ? " · diikuti LIVE" : "");
   const el = (id) => document.getElementById(id);
   const txt = (v) => (v === null || v === undefined || v === "" ? "—" : String(v));
   const usd = (v) => (v === null || v === undefined || !isFinite(+v) ? "—" : (+v >= 0 ? "+$" : "-$") + Math.abs(+v).toFixed(2));
@@ -25,9 +28,9 @@
     STOP_TICK_SIZE_WOULD_EXCEED_PLANNED_GROSS_LOSS: "pembulatan stop (sudah diperbaiki 3 Des)",
     SOURCE_OLDER_THAN_4S_BEFORE_BUY: "sinyal sudah > 4 dtk",
     ENTRY_MARK_PRICE_DIVERGENCE: "harga lari > 0,5% dari sinyal",
-    M07_DAILY_LOSS_LIMIT: "batas rugi harian M07",
+    M07_DAILY_LOSS_LIMIT: "batas rugi harian",
   };
-  // What the M07 executor (VPS1) did with this paper trade's signal. Only for M07 (the one LIVE follows).
+  // What the VPS1 executor did with this paper trade's signal. Shown for M07 and M09 (same signal ids).
   function liveOutcome(r) {
     const snap = global.M07Live && global.M07Live.snapshot ? global.M07Live.snapshot() : null;
     if (!snap || !snap.status) return { text: "memuat…", cls: "muted" };
@@ -41,7 +44,9 @@
       return { text: p.send_mode + " " + usd(pnl) + extra, cls: p.send_mode === "LIVE" ? (pnl >= 0 ? "green" : "red") : "muted" };
     }
     if (g) {
-      const why = BLOCK_TXT[g.reason] || g.reason || g.outcome;
+      if (g.outcome === "SKIPPED_E2") return s.pick === "M09" ? { text: "VPS1 skip E2, paper M09 entry (cek!)", cls: "red" }
+        : { text: "SKIP E2 (sesuai M09)", cls: "muted" };
+      const why = global.M07Live.blockText ? global.M07Live.blockText(g) : BLOCK_TXT[g.reason] || g.reason || g.outcome;
       return { text: "DIBLOKIR: " + why, cls: "yellow" };
     }
     const epoch = snap.status.epoch_ms;
@@ -91,18 +96,23 @@
     const left = node("div", "v2-picker");
     NAMES.forEach((n) => {
       const b = node("button", "btn" + (n === s.pick ? " active" : ""), n);
-      b.title = PARENT_NOTE[n];
+      b.title = note(n);
+      if (n === liveProfile()) b.textContent = n + " · LIVE";
       b.onclick = () => { s.pick = n; try { sessionStorage.setItem("baba_vps2_pick", n); } catch (_) {}
         render(); if (global.BabaChart) { global.BabaChart.refreshTop(); global.BabaChart.redraw(); } };
       left.appendChild(b);
     });
     bar.appendChild(left);
     const info = node("div", "v2-src");
-    const d = s.data;
-    info.textContent = d ? "Sumber: VPS2 paper resmi · service " + (d.runner_active ? "HIDUP" : "MATI") + " · snapshot " +
+    const d = s.data, cur = strat();
+    // M09 has its own paper service + activation; M06–M08 share one.
+    const run = cur && cur.runner_active !== undefined ? cur.runner_active : d && d.runner_active;
+    const since = cur && cur.activation_epoch_ms ? cur.activation_epoch_ms : d && d.activation_epoch_ms;
+    info.textContent = d ? (d.strategies && !d.strategies[s.pick] ? s.pick + " belum ada di snapshot VPS2 · " : "") +
+      "Sumber: VPS2 paper resmi · service " + (run ? "HIDUP" : "MATI") + " · snapshot " +
       (s.age !== null ? Math.round(s.age / 1000) + " dtk lalu" : "—") + (s.fresh ? "" : " · TERLAMBAT") +
-      " · aktif sejak " + wib(d.activation_epoch_ms) : (s.err ? "VPS2: " + s.err : "Memuat snapshot VPS2…");
-    if (d && (!s.fresh || !d.runner_active)) info.classList.add("red");
+      " · aktif sejak " + wib(since) : (s.err ? "VPS2: " + s.err : "Memuat snapshot VPS2…");
+    if (d && (!s.fresh || !run)) info.classList.add("red");
     bar.appendChild(info);
     root.appendChild(bar);
   }
@@ -111,7 +121,7 @@
     const ov = node("div", "shadow-overview v2-overview");
     const card = (label, val, cls, small) => { const c = node("div", "shadow-stat"); c.appendChild(node("span", "", label));
       c.appendChild(node("strong", cls || "", val)); if (small) c.appendChild(node("small", "", small)); ov.appendChild(c); };
-    card("Strategi", s.pick, "", PARENT_NOTE[s.pick]);
+    card("Strategi", s.pick, "", note(s.pick));
     card("Closed · W / L", st.closed + " · " + st.wins + " / " + st.losses, "", "breakeven tidak dihitung W/L");
     card("Win rate", st.wr === null ? "—" : st.wr.toFixed(1) + "%", "", "closed saja");
     card("Net PnL (paper)", usd(st.net), st.net >= 0 ? "green" : "red", "rata-rata " + usd(st.avg));
@@ -124,7 +134,8 @@
     root.appendChild(node("div", "pane-meta", "Klik baris untuk membuka chart di waktu trade itu (▲ entry · ■ exit). Data paper resmi VPS2, bukan order asli."));
     const wrap = node("div", "table-wrap"), t = node("table"), th = node("thead"), hr = node("tr");
     const heads = ["Entry (WIB)", "Simbol", "Status", "Harga entry", "Exit (WIB)", "Harga exit", "Gerak", "Lama", "Alasan close", "PnL"];
-    if (s.pick === "M07") heads.push("Eksekusi LIVE (VPS1)");
+    const withLive = s.pick === "M07" || s.pick === "M09";
+    if (withLive) heads.push("Eksekusi LIVE (VPS1)");
     heads.forEach((h) => hr.appendChild(node("th", "", h)));
     th.appendChild(hr); t.appendChild(th);
     const tb = node("tbody");
@@ -142,7 +153,7 @@
       td(tr, r.status === "OPEN" ? dur(r.opened_ms, Date.now()) : dur(r.opened_ms, r.close_ms));
       td(tr, r.reason);
       td(tr, r.status === "CLOSED" ? usd(r.pnl) : "—", +r.pnl > 0 ? "green" : +r.pnl < 0 ? "red" : "");
-      if (s.pick === "M07") { const lo = liveOutcome(r); td(tr, lo.text, lo.cls); }
+      if (withLive) { const lo = liveOutcome(r); td(tr, lo.text, lo.cls); }
       const open = () => global.BabaChart && global.BabaChart.openTrade(r.symbol, r.opened_ms, r.entry_price, "VPS2-" + r.source_id);
       tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); };
       tb.appendChild(tr);
@@ -160,7 +171,7 @@
     keys.forEach((k) => { const b = st.byReason[k], tr = node("tr");
       td(tr, k); td(tr, b.n); td(tr, b.w); td(tr, usd(b.net), b.net >= 0 ? "green" : "red"); td(tr, usd(b.net / b.n)); tb.appendChild(tr); });
     t.appendChild(tb); wrap.appendChild(t); root.appendChild(wrap);
-    const cmp = node("div", "pane-meta", "Perbandingan M06 / M07 / M08: " + NAMES.map((n) => {
+    const cmp = node("div", "pane-meta", "Perbandingan M06 / M07 / M08 / M09: " + NAMES.map((n) => {
       const x = stats(s.data && s.data.strategies ? s.data.strategies[n] : null);
       return n + " " + x.closed + "t " + (x.wr === null ? "—" : x.wr.toFixed(0) + "%") + " " + usd(x.net);
     }).join(" · "));
